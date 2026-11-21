@@ -4108,6 +4108,26 @@ const INSP_CSS=`
 .insp .rt td{border-bottom:1px solid #bbb;padding:5px 8px}
 .insp .rt .sq{opacity:1}
 .insp .steps{margin:6px 0;padding-left:22px;font-size:14px;line-height:1.7}
+
+.insp .scg{display:grid;grid-template-columns:300px 1fr;border:2px solid #2c58a8;margin-top:10px}
+.insp .scg>div+div{border-left:2px solid #2c58a8}
+.insp .rep{display:flex;gap:8px;align-items:center;padding:8px;border:0;border-top:1px solid #2c58a8;background:#fff;width:100%;text-align:left}
+.insp .rep.on{background:#e8edf8;box-shadow:inset 4px 0 0 #2c58a8}
+.insp .rep .d{flex:1}.insp .rep b{display:block;font-size:13px}.insp .rep small{color:#555}
+.insp .cnt{display:flex;gap:3px}.insp .cnt span{min-width:20px;text-align:center;font-weight:800;font-size:11.5px;padding:1px 3px;color:#fff}
+.insp .cnt .r{background:#d8322e}.insp .cnt .y{background:#e8c800;color:#222}.insp .cnt .h{background:#9ca3af}
+.insp .sysh{background:#e8edf8;font-weight:800;padding:3px 8px;border-top:1px solid #2c58a8;font-size:12px;display:flex;justify-content:space-between}
+.insp .dtc{display:grid;grid-template-columns:18px 82px 1fr 92px;gap:6px;align-items:center;padding:4px 8px;border:0;border-top:1px solid #d6dcea;width:100%;background:#fff;text-align:left;font-size:12.5px}
+.insp .dtc code{font-weight:800;font-family:Consolas,monospace}.insp .dtc .st{font-size:11.5px;color:#444;text-align:right}
+.insp .sq.h{background:#9ca3af}.insp .dtc .sq,.insp .flag .sq{opacity:1}
+.insp .ts{padding:6px 10px 9px 36px;background:#f4f7fd;border-top:1px dashed #b9c4e0;font-size:12.5px;line-height:1.5}
+.insp .ts ol{margin:2px 0 4px;padding-left:18px}.insp .ts b{color:#1f4690}
+.insp .order{padding:6px 8px;border-top:1px solid #2c58a8;background:#fff8d6;font-size:12.5px}.insp .order ol{margin:2px 0;padding-left:20px}
+.insp .sbar{display:flex;gap:10px;align-items:center;padding:6px 8px;border-top:1px solid #2c58a8;background:#fafbff;flex-wrap:wrap}
+.insp .flag{display:flex;gap:8px;align-items:center;padding:4px 8px;border-top:1px solid #d6dcea}
+.insp .scanban{margin-top:8px;border:2px solid #d8322e;background:#fdecee;padding:6px 10px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.insp .scanban button{border:1.5px solid #222;background:#fff;font-weight:700;padding:4px 10px}
+.insp .scnote{padding:10px 8px;color:#555;font-size:12.5px;line-height:1.6}
 @media print{.insp-bar{display:none}.insp-zoom{transform:none!important}}
 `;
 const INSP_FLUIDS=['Engine oil','Brake fluid reservoir','Transmission (if equipped w/dipstick)','Coolant recovery reservoir','Power steering','Windshield washer'];
@@ -4143,6 +4163,22 @@ function inspRedItems(I){
   ['LF','RF','LR','RR'].forEach(k=>{const b=I.brakes[k];if(inspBrakeColor(k,b)==='r')L(`${k} brake lining ${b} mm`);});
   if(I.awd==='no')L('AWD/4WD: tires are not all the same make & model');
   return out;
+}
+// OBD scan reports: filed by the mail worker (v1.41) in shops/automotive_connection/obd_scans, matched by VIN.
+const SCANS={byCar:{},loading:{},lang:'en',open:{},all:false,sel:{}};
+const scansCol=()=>db.collection('shops').doc('automotive_connection').collection('obd_scans');
+const SCAN_FLAG_TXT={dash:{en:'Warning lights on dash',es:'Luces de advertencia en el tablero'},transmission:{en:'Transmission codes — tell Ilya before going on',es:'Códigos de transmisión — avisar a Ilya antes de seguir'},timing:{en:'Timing codes — tell Ilya before driving',es:'Códigos de distribución — avisar a Ilya antes de manejar'},tires:{en:'Tire pressure (TPMS) codes',es:'Códigos de presión de llantas (TPMS)'},brakes:{en:'Brake / pad wear sensor codes',es:'Códigos de frenos / sensor de desgaste'},airbag:{en:'Airbag codes',es:'Códigos de bolsas de aire'}};
+async function loadScans(v,force){
+  if(!db||(!force&&(SCANS.byCar[v.id]||SCANS.loading[v.id])))return;
+  SCANS.loading[v.id]=true;
+  try{
+    const qs=[scansCol().where('vehicleId','==',v.id).get()];
+    const vin=String(v.vin||'').toUpperCase();if(vin.length===17)qs.push(scansCol().where('vin','==',vin).get());
+    const seen=new Map();(await Promise.all(qs)).forEach(s=>s.docs.forEach(d=>seen.set(d.id,{id:d.id,...d.data()})));
+    const ts=x=>x&&x.toDate?x.toDate().getTime():x?new Date(x).getTime():0;
+    SCANS.byCar[v.id]=[...seen.values()].sort((a,b)=>String(b.scanDate||'').localeCompare(String(a.scanDate||''))||ts(b.createdAt)-ts(a.createdAt));
+  }catch(e){console.warn('scans',e);SCANS.byCar[v.id]={error:e.message||String(e)};}
+  SCANS.loading[v.id]=false;
 }
 function buildInspectionTab(el,v){
   if(!document.getElementById('insp-css')){const s=document.createElement('style');s.id='insp-css';s.textContent=INSP_CSS;document.head.appendChild(s);}
@@ -4193,6 +4229,7 @@ function buildInspectionTab(el,v){
     <div class="fl"><label>Stock #:</label><span class="ro" style="width:110px">${esc(v.stockNumber)}</span><label>Year/Model:</label><span class="ro" style="flex:1">${esc([v.year,v.make,v.model].filter(Boolean).join(' '))}</span><label>Date:</label>${inp('date','width:110px')}</div>
     <div class="fl"><label>Technician:</label>${sel('tech',techOpts).replace('<select','<select style="width:160px"')}<label>VIN <small>(last 8)</small>:</label><span class="ro" style="width:120px;font-family:monospace">${esc(vin8)}</span><label>Odometer:</label><span class="ro" style="flex:1">${v.mileage?Number(v.mileage).toLocaleString():''}</span></div>
     <div class="legend"><span><i style="background:#3aa845"></i>Checked and OK</span><span><i style="background:#f2e23a"></i>May Require Attention Soon</span><span><i style="background:#d8322e"></i>Requires Immediate Attention</span></div>
+    ${scanBanner()}
     <div class="g2">
       <div><div class="sh">INTERIOR</div><div class="ln nt">${row3('rows','dash',I.rows.dash)}Warning lights on dash <small>(check engine, ABS, airbag)</small></div></div>
       <div><div class="sh">&nbsp;</div><div class="ln nt">${row3('rows','oil',I.rows.oil)}Remaining engine oil life:${inp('oilLife','width:50px','class="blank" inputmode="numeric"')}% &nbsp;Not applicable:${inp('oilNA','width:60px','class="blank"')}</div></div>
@@ -4281,20 +4318,68 @@ function buildInspectionTab(el,v){
       <div><div class="mbar">WALK-AROUND</div><ol class="steps"><li>LF wiper blade, LF tire tread.</li><li>Under hood: fluid levels, battery, belts, hoses. Headlamps.</li><li>RF tire, RF wiper, RR tire. Tail lamps.</li><li>Rear wiper (if equipped), LR tire.</li><li>AWD/4WD: confirm all 4 tires are the same make &amp; model.</li><li>Gas cap seating. Body, paint and mirrors → note in comments.</li><li>On the lift: brake linings, leaks, steering, CV boots, exhaust.</li></ol></div>
     </div>`;
   }
+  function scanList(){const L=SCANS.byCar[v.id];return Array.isArray(L)?L:[];}
+  function scanBanner(){
+    const s=scanList()[0];if(!s||!(s.flags||[]).length)return '';
+    const L=SCANS.lang;
+    return `<div class="scanban"><b>Latest scan ${esc(s.scanDate||'')}:</b>${s.flags.map(f=>`<span style="display:inline-flex;align-items:center;gap:5px">${sq(f.level==='r'?'r':'y',1,'disabled')}${esc((SCAN_FLAG_TXT[f.area]||{})[L]||f.area)}</span>`).join('')}<button type="button" data-pg="4">See codes</button></div>`;
+  }
+  function page4(){
+    const L=SCANS.lang,T=(en,es)=>L==='es'?es:en;
+    const raw=SCANS.byCar[v.id];
+    const head=`<div class="hdr"><div class="brand"><span class="mark">AC</span>Automotive Connection</div><div class="ttl">OBD SCAN REPORTS</div></div>
+      <div class="fl" style="justify-content:center"><b>${esc([v.year,v.make,v.model].filter(Boolean).join(' '))}</b> · Stock # ${esc(v.stockNumber||'—')} · VIN ${esc(v.vin||'—')}</div>
+      <div class="legend"><span><i style="background:#d8322e"></i>${T('Current','Actual')}</span><span><i style="background:#f2e23a"></i>${T('Pending / intermittent','Pendiente / intermitente')}</span><span><i style="background:#9ca3af"></i>${T('History','Historial')}</span></div>`;
+    if(!raw||SCANS.loading[v.id])return head+`<div class="scnote">Loading scans…</div>`;
+    if(raw.error)return head+`<div class="scnote">Could not load scans: ${esc(raw.error)}</div>`;
+    const list=raw;
+    if(!list.length)return head+`<div class="scg" style="grid-template-columns:1fr"><div class="scnote"><b>No scan reports for this car yet.</b><br>Email the scan PDF (or the scan app's link) to <b>AutoConnectionWork@gmail.com</b>. It shows up here within a minute or two, matched by VIN.<br><button type="button" data-sact="scanreload" style="margin-top:8px;border:1.5px solid #222;background:#fff;font-weight:700;padding:6px 12px">Refresh</button></div></div>`;
+    const selId=SCANS.sel[v.id]&&list.find(s=>s.id===SCANS.sel[v.id])?SCANS.sel[v.id]:list[0].id;
+    const s=list.find(x=>x.id===selId);
+    const stName={current:T('Current','Actual'),pending:T('Pending','Pendiente'),history:T('History','Historial'),unknown:'—'};
+    const stCls={current:'r',pending:'y',history:'h',unknown:'h'};
+    const by={};(s.codes||[]).forEach((c,i)=>(by[c.system||'—']=by[c.system||'—']||[]).push([c,i]));
+    const codes=Object.entries(by).map(([sys,arr])=>`<div class="sysh"><span>${esc(sys)}</span><span>${arr.length}</span></div>`+arr.map(([c,i])=>{
+      const k=s.id+'#'+i,o=SCANS.all||SCANS.open[k];
+      const st=L==='es'?c.steps_es:c.steps_en,mean=L==='es'?c.meaning_es:c.meaning_en,cz=L==='es'?c.causes_es:c.causes_en;
+      return `<button type="button" class="dtc" data-code="${esc(k)}"><i class="sq ${stCls[c.status]||'h'}"></i><code>${esc(c.code)}</code><span>${esc((L==='es'?c.description_es:c.description_en)||c.description_en||'')}</span><span class="st">${stName[c.status]||'—'} ${o?'▲':'▼'}</span></button>`+
+        (o?`<div class="ts">${mean?`<div><b>${T('What it means','Qué significa')}:</b> ${esc(mean)}</div>`:''}${(st||[]).length?`<b>${T('What to test','Qué probar')}:</b><ol>${st.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}${cz?`<div><b>${T('Common causes','Causas comunes')}:</b> ${esc(cz)}</div>`:''}</div>`:'');
+    }).join('')).join('');
+    const ord=L==='es'?s.repairOrder_es:s.repairOrder_en;
+    const flags=(s.flags||[]).map(f=>`<div class="flag">${sq(f.level==='r'?'r':'y',1,'disabled')}${esc((SCAN_FLAG_TXT[f.area]||{})[L]||f.area)}</div>`).join('')||`<div class="flag">${sq('g',1,'disabled')}${T('No active codes','Sin códigos activos')}</div>`;
+    const c=s.counts||{};
+    return head+`<div class="scg"><div><div class="sh">${T('REPORT HISTORY','HISTORIAL')}</div>${list.map(x=>{const n=x.counts||{};return `<button type="button" class="rep${x.id===selId?' on':''}" data-scan="${esc(x.id)}"><span class="d"><b>${esc(x.scanDate||'(no date)')}${x.scanTime?' '+esc(x.scanTime):''}</b><small>${esc(x.tool||'Scan')}${x.mileage?' · '+Number(x.mileage).toLocaleString()+' mi':''}<br>${x.source==='upload'?'Uploaded':'Email'}${x.matchedBy==='vin6'?' · matched by last 6 of VIN':''}</small></span><span class="cnt"><span class="r">${n.current||0}</span><span class="y">${n.pending||0}</span><span class="h">${n.history||0}</span></span></button>`;}).join('')}
+      <div class="scnote">To add a scan, email the PDF to <b>AutoConnectionWork@gmail.com</b>.<br><button type="button" data-sact="scanreload" style="margin-top:6px;border:1.5px solid #222;background:#fff;font-weight:700;padding:5px 10px">Refresh</button></div></div>
+      <div><div class="sh">${T('CODES','CÓDIGOS')} · ${esc(s.scanDate||'')}</div>
+        <div class="sbar"><b>${(s.codes||[]).length}</b> ${T('codes','códigos')} · <span style="color:#d8322e;font-weight:800">${c.current||0} ${T('current','actuales')}</span> · <b>${c.pending||0} ${T('pending','pendientes')}</b> · <span style="color:#666">${c.history||0} ${T('history','historial')}</span>
+          <span class="yn" style="margin-left:auto"><button type="button" data-lang="en" class="${L==='en'?'on':''}">English</button><button type="button" data-lang="es" class="${L==='es'?'on':''}">Español</button></span>
+          <button type="button" data-sact="scanall" style="border:1.5px solid #222;background:#fff;font-weight:700;padding:3px 10px">${SCANS.all?T('Hide all','Ocultar todo'):T('Show all','Mostrar todo')}</button>
+          ${s.pdf&&s.pdf.url?`<a href="${esc(s.pdf.url)}" target="_blank" rel="noopener" style="color:#2c58a8;font-weight:700">${T('Open PDF','Abrir PDF')} ↗</a>`:''}</div>
+        ${(ord||[]).length?`<div class="order"><b>${T('Suggested repair order','Orden sugerido de reparación')}:</b><ol>${ord.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>`:''}
+        <div style="max-height:560px;overflow:auto">${codes||`<div class="scnote">${T('No trouble codes on this report.','Este reporte no tiene códigos.')}</div>`}</div>
+        <div class="sh">${T('FLAGGED ON THE INSPECTION SHEET','MARCADO EN LA HOJA DE INSPECCIÓN')}</div>${flags}
+        <div class="scnote" style="font-size:11.5px">${T('Test steps are written by AI from the scan. Confirm with the service manual before replacing parts.','Los pasos los escribe la IA a partir del escaneo. Confirme con el manual de servicio antes de cambiar piezas.')}</div>
+      </div></div>`;
+  }
   function fit(){
     const z=el.querySelector('.insp-zoom'),w=el.querySelector('.insp-wrap');if(!z||!w)return;
     const s=Math.min(1,w.clientWidth/1060);z.style.transform=s<1?`scale(${s})`:'';
     w.style.height=s<1?(z.offsetHeight*s)+'px':'';
   }
   function draw(){
-    const pages=[[1,'Page 1 · Inspection'],[2,'Page 2 · Maintenance'],[3,'Guide']];
+    const pages=[[1,'Page 1 · Inspection'],[2,'Page 2 · Maintenance'],[4,'Scan Reports'],[3,'Guide']];
     el.innerHTML=`<div class="insp-bar">${pages.map(([n,t])=>`<button type="button" class="pg${INSP_PAGE===n?' on':''}" data-pg="${n}">${t}</button>`).join('')}<span class="meta">${_src?'':'New inspection · '}Saves automatically</span></div>
-      <div class="insp-wrap"><div class="insp-zoom"><div class="insp">${INSP_PAGE===1?page1():INSP_PAGE===2?page2():page3()}</div></div></div>`;
+      <div class="insp-wrap"><div class="insp-zoom"><div class="insp">${INSP_PAGE===1?page1():INSP_PAGE===2?page2():INSP_PAGE===4?page4():page3()}</div></div></div>`;
     wire();requestAnimationFrame(fit);
   }
   function redraw(){const y=document.getElementById('content')?document.getElementById('content').scrollTop:0;draw();const c=document.getElementById('content');if(c)c.scrollTop=y;}
   function wire(){
-    el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{if(dirty)persist(true);INSP_PAGE=+b.dataset.pg;draw();});
+    el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{if(dirty)persist(true);INSP_PAGE=+b.dataset.pg;draw();if(INSP_PAGE===4&&!SCANS.byCar[v.id])loadScans(v).then(draw);});
+    el.querySelectorAll('[data-scan]').forEach(b=>b.onclick=()=>{SCANS.sel[v.id]=b.dataset.scan;redraw();});
+    el.querySelectorAll('[data-code]').forEach(b=>b.onclick=()=>{const k=b.dataset.code;SCANS.open[k]=!SCANS.open[k];redraw();});
+    el.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{SCANS.lang=b.dataset.lang;redraw();});
+    el.querySelectorAll('[data-sact="scanall"]').forEach(b=>b.onclick=()=>{SCANS.all=!SCANS.all;SCANS.open={};redraw();});
+    el.querySelectorAll('[data-sact="scanreload"]').forEach(b=>b.onclick=()=>{SCANS.byCar[v.id]=null;draw();loadScans(v,true).then(draw);});
     el.querySelectorAll('.sq[data-g]').forEach(b=>b.onclick=()=>{const g=b.dataset.g,k=b.dataset.k,c=b.dataset.c;I[g][k]=I[g][k]===c?'':c;touch();redraw();});
     el.querySelectorAll('.sq[data-tire]').forEach(b=>b.onclick=()=>{const k=b.dataset.tire,c=b.dataset.c;I.tires[k].d=inspTireColor(I.tires[k].d)===c?'':{g:8,y:5,r:3}[c];touch();redraw();});
     el.querySelectorAll('.sq[data-brk]').forEach(b=>b.onclick=()=>{const k=b.dataset.brk,c=b.dataset.c,f=k==='LF'||k==='RF';I.brakes[k]=inspBrakeColor(k,I.brakes[k])===c?'':{g:f?7:5,y:f?5:4,r:3}[c];touch();redraw();});
@@ -4331,6 +4416,7 @@ function buildInspectionTab(el,v){
     w.document.close();
   }
   draw();
+  if(!SCANS.byCar[v.id])loadScans(v).then(()=>{if(el.isConnected)draw();});
   const ro=new ResizeObserver(()=>fit());const w=el.querySelector('.insp-wrap');
   // re-observe on each draw: observe the tab container instead
   ro.observe(el);
@@ -7821,7 +7907,6 @@ async function frzFolder(forcePick){
   h=await window.showDirectoryPicker({id:'acfrazer',mode:'readwrite'});
   await frzSetHandle(h);return h;
 }
-// files: [[name,text],...]. Returns true when written to the folder, false when it fell back to a download.
 async function frzSaveFiles(files){
   try{
     const dir=await frzFolder(false);
