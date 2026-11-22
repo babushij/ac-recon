@@ -5423,7 +5423,8 @@ function renderDetail(c,v){
   const pri=v.priority?PMAP[v.priority]:null;
   const totalCost=(v.repairs||[]).reduce((a,r)=>a+Number(r.cost||0),0);
 
-  const TABS=['overview','inspection','statuses','concerns','photos','repairs','receipts','timeclock','history','frazer'];
+  // Inspection (with Scan Reports) is for managers and mechanics only — hidden from sales and detail.
+  const TABS=['overview','inspection','statuses','concerns','photos','repairs','receipts','timeclock','history','frazer'].filter(t=>t!=='inspection'||(ST.role!=='sales'&&ST.role!=='detailer'));
 
   setTopbar(`${v.year||''} ${v.make||''} ${v.model||''}`,
     `<button class="out-btn" onclick="ST.view='invoice';render()">🧾 Invoice</button>
@@ -5472,7 +5473,7 @@ function renderDetail(c,v){
     el.innerHTML='';
     switch(ST.activeTab){
       case 'overview':  buildOverviewTab(el);break;
-      case 'inspection': buildInspectionTab(el,v);break;
+      case 'inspection': if(ST.role==='sales'||ST.role==='detailer'){ST.activeTab='overview';buildOverviewTab(el);}else buildInspectionTab(el,v);break;
       case 'statuses':  buildStatusesTab(el);break;
       case 'concerns':  buildConcernsTab(el,v,save);break;
       case 'photos':    buildPhotosTab(el);break;
