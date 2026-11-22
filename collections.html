@@ -50,6 +50,8 @@ main{padding:16px 16px 110px;max-width:1100px;margin:0 auto;display:flex;flex-di
 .pick{width:17px;height:17px;accent-color:var(--red);cursor:pointer;margin:0}.row.picked{background:var(--red-dim)}
 .ls{display:inline-flex;border:1px solid var(--border2);border-radius:6px;overflow:hidden}.ls button{background:var(--surface2);border:none;color:var(--text3);font:700 10px var(--mono);padding:6px 8px}.ls button.on{background:var(--red);color:#fff}
 .row.dim>div:not(.c-act){opacity:.72}
+.lastp{color:var(--text3);margin-top:2px}@media (max-width:700px){.lastp{white-space:nowrap}}
+.lastbox{margin-top:8px;display:inline-block;padding:6px 10px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);font-size:12.5px;color:var(--text2)}.lastbox b{color:var(--text)}
 .name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acct{font-family:var(--mono);font-size:10px;color:var(--text4)}
 .r{text-align:right}
@@ -163,6 +165,8 @@ const PH=[["cell","Signer cell"],["home","Signer home"],["work","Signer work"],[
 const autoGrp=d=>d<=30?"cur":d<=60?"30":"60";
 const mdy=s=>{const m=String(s||"").match(/^(\d+)\/(\d+)\/(\d+)$/);return m?new Date(+m[3]<100?2000+(+m[3]):+m[3],m[1]-1,+m[2]):null};
 // Frazer writes 09/25/26 in newer exports; keep one format everywhere: 9/25/2026
+function shortD(d){const m=String(d).match(/^(\d+)\/(\d+)\/(\d+)$/);return m?m[1]+"/"+m[2]+"/"+m[3].slice(-2):d}
+function agoD(d){const t=Date.parse(d);if(!t)return"";const n=Math.round((Date.now()-t)/864e5);return n<=0?"today":n===1?"yesterday":n+" days ago"}
 const normDate=s=>{const m=String(s||"").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);return m?(+m[1])+"/"+(+m[2])+"/"+(m[3].length===2?"20"+m[3]:m[3]):String(s||"").trim()};
 const toYMD=s=>{const d=mdy(normDate(s));return d?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):""};
 // Special Message: first lines are insurance/keys info; lines starting with a date ("10/1 ptp 400 on saturday") are notes, newest last
@@ -279,7 +283,7 @@ function list(){const rs=rows();
       ${(()=>{const n=latestNote(c);return n?`<div class="acct" style="color:var(--text3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📝 ${esc(n.src==="App"?n.d.toLocaleDateString("en-US",{month:"numeric",day:"numeric"})+" "+n.t:n.t)}</div>`:""})()}</div>
       <div class="c-lang"><span class="ls">${["EN","ES"].map(l=>`<button type="button" data-l="${l}" class="${c.lang===l?"on":""}" aria-label="${l==="EN"?"English":"Spanish"}">${l}</button>`).join("")}</span></div>
       <div class="c-due num" style="font-size:12px">${esc(c.due||"No due date")}<div class="acct">${esc(c.sched||"")}</div></div>
-      <div class="c-amt r num">${amt}</div>
+      <div class="c-amt r num">${amt}<div class="acct lastp">${c.lastpay?"Paid "+esc(shortD(c.lastpay))+(c.lastamt?" <span style=\"white-space:nowrap\">· "+money(c.lastamt)+"</span>":""):"No payment yet"}</div></div>
       <div class="c-send">${inactive(c)?'<span class="pill g-off">Inactive</span>':`<span class="pill ${g.cls}">${g.label}</span>${c.manual?'<span class="acct"> by hand</span>':""}`}
         <div class="sendnote ${p.group?"yes":p.promise?"prom":"no"}">${p.group?"✓ "+p.label+" · "+money(p.amount):esc(p.no)}</div></div>
       <div class="c-act"><input type="checkbox" class="sw act" ${inactive(c)?"":"checked"} aria-label="Active"></div></div>`}
@@ -304,7 +308,7 @@ function msgFor(c,p){if(!p.group)return null;const es=c.lang==="ES",n=c.first||c
   if(p.group==="miss")return head+(es?"No hemos recibido su pago de ":"We haven't received your payment of ")+b(money(p.amount))+(es?" que venció el ":" that was due ")+b(c.due)+"."+link;
   return head+(es?"Saldo vencido ":"Past due ")+b(money(c.past))+(es?" · pago acordado ":" · agreed payment ")+b(money(p.amount))+(p.group==="60"?" · "+b(c.days)+(es?" días de atraso":" days late"):"")+link}
 function panel(){const c=C.find(x=>x.id===selId);if(!c)return;const p=plan(c),nu=numbers(c),ag=autoGrp(c.days);
-  $("#panel").innerHTML=`<div class="p-head"><div style="min-width:0"><h2>${esc(nm(c))}</h2><div class="acct">#${c.id}${c.first?"":" · company account"}</div><div class="acct">${esc(c.car)}${c.vin6?" · VIN …"+esc(c.vin6):""} · last paid ${esc(c.lastpay||"—")}${c.lastamt?" · "+money(c.lastamt):""}</div></div><button class="p-close" id="pClose" type="button" aria-label="Close">×</button></div>
+  $("#panel").innerHTML=`<div class="p-head"><div style="min-width:0"><h2>${esc(nm(c))}</h2><div class="acct">#${c.id}${c.first?"":" · company account"}</div><div class="acct">${esc(c.car)}${c.vin6?" · VIN …"+esc(c.vin6):""}</div><div class="lastbox">Last payment <b>${c.lastamt?money(c.lastamt):"—"}</b> on <b>${esc(c.lastpay||"—")}</b>${c.lastpay?` · ${agoD(c.lastpay)}`:""}</div></div><button class="p-close" id="pClose" type="button" aria-label="Close">×</button></div>
   <div class="p-body">
     <div class="facts"><div class="fact"><b class="num">${money(c.pay)}</b><span>${esc(c.sched||"Payment")}</span></div>
       <div class="fact"><b class="num ${c.days>0?"late":c.past<0?"okc":""}">${money(Math.abs(c.past))}</b><span>${c.past<0?"Paid ahead":"Amount due"}</span></div>
