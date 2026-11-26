@@ -149,7 +149,7 @@ html[data-theme=light] .scrim,html[data-theme=light] .modal{background:rgba(20,3
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="m-box"><h3 id="mTitle"></h3><div class="m-body" id="mBody"></div><div class="m-foot" id="mFoot"></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
-const API=new URLSearchParams(location.search).get("api")||"https://ac-collections.babushij.workers.dev";
+const API=(a=>/^https:\/\/[a-z0-9-]+\.babushij\.workers\.dev$/.test(a||"")?a:"https://ac-collections.babushij.workers.dev")(new URLSearchParams(location.search).get("api"));
 if(window.top!==window)document.body.classList.add("embedded");
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
@@ -529,6 +529,12 @@ async function load(){if(!KEY)return gate();
   try{S=await api("/api/state");build();render()}catch(e){if(e.status===401){KEY="";try{localStorage.removeItem("acColKey")}catch(x){}gate("Wrong key, try again.")}else $("#main").innerHTML=`<div class="gate"><b>Can't reach the bot</b><div class="hint">${esc(e.message)}</div><button class="btn-red" onclick="load()">Retry</button></div>`}}
 $("#scrim").onclick=closePanel;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePanel();closeModal()}});
-load();
+// Hub sign-in: a one-time ticket in the address (#hub=...) brings the bot key, so no typing
+(function(){const m=/[#&]hub=([a-f0-9]{20,100})/.exec(location.hash);
+  if(!m){load();return}
+  try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+  fetch("https://hub.babushij.workers.dev/sso/redeem",{method:"POST",body:m[1]}).then(r=>r.ok?r.json():null)
+    .then(j=>{if(j&&j.key){KEY=j.key;try{localStorage.setItem("acColKey",KEY)}catch(e){}}load()}).catch(()=>load());
+})();
 </script>
 </body></html>
