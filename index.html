@@ -11237,9 +11237,18 @@ try { load(); } catch(e) { console.error('load() error:', e); }
   ST.hubPending=true;
   fetch('https://hub.babushij.workers.dev/sso/redeem',{method:'POST',body:m[1]})
     .then(r=>r.ok?r.json():null).then(j=>{
-      ST.hubPending=false;
-      if(j&&j.role==='manager'){document.getElementById('pin-overlay')?.remove();ST.role='manager';ST.view='dashboard';ST.hubUser=j.name||'';}
-      render();
+      if(j&&j.role==='manager'){ST.hubPending=false;document.getElementById('pin-overlay')?.remove();ST.role='manager';ST.view=j.view==='mechdash'?'mechdash':'dashboard';if(ST.view==='mechdash'){MD.car=null;MD.mech='';}ST.hubUser=j.name||'';render();return;}
+      if(j&&j.role==='mech'&&j.mech){
+        // match the hub name to the mechanic in Settings (wait a few seconds for Settings to sync on a new device)
+        const want=String(j.mech).trim().toLowerCase();
+        const find=()=>getMechs().find(m=>{const n=String(m.name||'').trim().toLowerCase();return n===want||n.split(/\s+/)[0]===want.split(/\s+/)[0];});
+        let tries=0;(function wait(){const m=find();
+          if(m){ST.hubPending=false;document.getElementById('pin-overlay')?.remove();ST.role=m.id;ST.view='mechdash';MD.car=null;ST.hubUser=j.mech;render();return;}
+          if(++tries<16){setTimeout(wait,500);return;}
+          ST.hubPending=false;render();})();
+        return;
+      }
+      ST.hubPending=false;render();
     }).catch(()=>{ST.hubPending=false;render();});
 })();
 try { render(); if(firebaseReady) initPushNotifications(); setTimeout(maybeShowNotifBanner, 2000); } catch(e) { 
