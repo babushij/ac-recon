@@ -9133,7 +9133,7 @@ function subscribeToInvoices(){
     INV.list.sort((a,b)=>(b.flag?1:0)-(a.flag?1:0)||(b.invoiceMs-a.invoiceMs));
     INV.loaded=true;INV.error=null;
     if(INV.sel&&!INV.list.some(i=>i.id===INV.sel)) INV.sel=null;
-    if(ST.view==='filing') render(); else if(ST.role==='manager'){try{buildSidebar();}catch(e){}}
+    if(ST.view==='filing'||(ST.view==='dashboard'&&ST.role==='manager')) render(); else if(ST.role==='manager'){try{buildSidebar();}catch(e){}}
   },err=>{
     console.warn('Invoices subscription error:',err);
     INV.error=err;INV.loaded=true;
@@ -9661,7 +9661,7 @@ function subscribeToCores(){
   COR.unsub=coresCol().onSnapshot(snap=>{
     COR.list=snap.docs.map(d=>{const x=d.data();return {...x,id:d.id,openedMs:tsMs(x.openedAt),returnedMs:tsMs(x.returnedAt)};});
     COR.loaded=true;COR.error=null;
-    if(ST.view==='cores') render(); else if(ST.role==='manager'){try{buildSidebar();}catch(e){}}
+    if(ST.view==='cores'||(ST.view==='dashboard'&&ST.role==='manager')) render(); else if(ST.role==='manager'){try{buildSidebar();}catch(e){}}
   },err=>{COR.error=err;COR.loaded=true;if(ST.view==='cores') render();});
 }
 function coreDays(c){return c.openedMs?Math.floor((Date.now()-c.openedMs)/86400000):0;}
@@ -11237,7 +11237,7 @@ try { load(); } catch(e) { console.error('load() error:', e); }
   ST.hubPending=true;
   fetch('https://hub.babushij.workers.dev/sso/redeem',{method:'POST',body:m[1]})
     .then(r=>r.ok?r.json():null).then(j=>{
-      if(j&&j.role==='manager'){ST.hubPending=false;document.getElementById('pin-overlay')?.remove();ST.role='manager';ST.view=j.view==='mechdash'?'mechdash':'dashboard';if(ST.view==='mechdash'){MD.car=null;MD.mech='';}ST.hubUser=j.name||'';render();return;}
+      if(j&&j.role==='manager'){ST.hubPending=false;document.getElementById('pin-overlay')?.remove();ST.role='manager';ST.view=j.view==='mechdash'?'mechdash':'dashboard';if(ST.view==='mechdash'){MD.car=null;MD.mech='';}ST.hubUser=j.name||'';render();[2500,7000].forEach(ms=>setTimeout(()=>{try{if(ST.view==='dashboard'&&!document.querySelector('#pin-overlay'))render();}catch(e){}},ms));return;}
       if(j&&j.role==='mech'&&j.mech){
         // match the hub name to the mechanic in Settings (wait a few seconds for Settings to sync on a new device)
         const want=String(j.mech).trim().toLowerCase();
