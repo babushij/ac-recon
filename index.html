@@ -1907,6 +1907,7 @@ async function decodeVIN(vin){
 // RENDER ENGINE
 // ═══════════════════════════════════════════════
 function render(){
+  if(!ST.role&&ST.hubPending){document.getElementById('role-screen').style.display='none';document.getElementById('app').style.display='none';return}
   if(!ST.role){renderRoleScreen();return}
   document.getElementById('role-screen').style.display='none';
   document.getElementById('app').style.display='flex';
@@ -11228,6 +11229,19 @@ function maybeShowNotifBanner(){
 // BOOT
 // ═══════════════════════════════════════════════
 try { load(); } catch(e) { console.error('load() error:', e); }
+// Hub sign-in: the hub sends a one-time ticket in the address (#hub=...); trade it for the manager role, no PIN
+(function(){
+  const m=/[#&]hub=([a-f0-9]{20,100})/.exec(location.hash);
+  if(!m) return;
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+  ST.hubPending=true;
+  fetch('https://hub.babushij.workers.dev/sso/redeem',{method:'POST',body:m[1]})
+    .then(r=>r.ok?r.json():null).then(j=>{
+      ST.hubPending=false;
+      if(j&&j.role==='manager'){document.getElementById('pin-overlay')?.remove();ST.role='manager';ST.view='dashboard';ST.hubUser=j.name||'';}
+      render();
+    }).catch(()=>{ST.hubPending=false;render();});
+})();
 try { render(); if(firebaseReady) initPushNotifications(); setTimeout(maybeShowNotifBanner, 2000); } catch(e) { 
   console.error('render() error:', e);
   // Fallback — show role screen directly
