@@ -128,10 +128,16 @@ html[data-theme=light] .scrim,html[data-theme=light] .modal{background:rgba(20,3
 .toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:var(--surface3);border:1px solid var(--border2);color:var(--text);padding:9px 16px;border-radius:var(--r-md);font-size:12px;font-weight:600;opacity:0;transition:all .2s;z-index:60;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .gate{max-width:380px;margin:60px auto;background:var(--surface);border:1px solid var(--border);border-top:2px solid var(--red);border-radius:var(--r-lg);padding:20px;display:flex;flex-direction:column;gap:12px}
+.grow{display:grid;grid-template-columns:130px minmax(0,1.5fr) minmax(0,1.2fr) 100px 90px minmax(0,1.2fr);gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.grow:hover{background:var(--surface2)}.grow:last-child{border-bottom:none}.grow.head{cursor:default;background:var(--surface2);font-size:9px;font-weight:700;letter-spacing:1px;color:var(--text3);text-transform:uppercase;padding-block:8px}
+.k-oos{color:var(--bad)}.k-silent{color:var(--warn)}.k-volt{color:#fb923c}.k-miles{color:#a78bfa}.k-sub{color:var(--ach)}.k-nogps{color:var(--text3)}
+.gdim{color:var(--text3);font-size:12px}
+@media (max-width:760px){.grow{grid-template-columns:110px minmax(0,1fr) 80px}.grow>:nth-child(3),.grow>:nth-child(4),.grow>:nth-child(6){display:none}}
 </style></head>
 <body>
 <header class="topbar">
   <div class="logo"><span class="logo-dot"></span><div><div class="logo-mark">AC Collections</div><div class="logo-sub" id="sub">WhatsApp payment bot</div></div></div>
+  <button class="btn-ghost" id="gpsBtn" type="button">GPS</button>
   <button class="btn-ghost" id="coachBtn" type="button">Bot coaching</button>
   <button class="btn-ghost" id="logBtn" type="button">Send history</button>
   <button class="btn-red" id="uploadBtn" type="button">Upload Frazer export</button>
@@ -226,6 +232,7 @@ function plan(c){
 /* ---- render ---- */
 function render(){
   if(!KEY)return gate();
+  if(VIEW==="gps")return gpsView();
   if(!S.customers){$("#sendbar").hidden=true;$("#main").innerHTML=`<div class="gate"><b>No customers yet</b><div class="hint">Upload today's Frazer BHPH export to load customers. Your language, status, ACH and number settings are kept between uploads.</div><button class="btn-red" onclick="openUpload()">Upload Frazer export</button></div>`;return}
   if(!$("#tiles")){$("#main").innerHTML=`<div id="inboxBar"></div><div class="note" id="note"></div><section class="tiles" id="tiles"></section>
   <div class="toolbar"><input id="q" type="search" placeholder="Search name, account, phone, vehicle or VIN" aria-label="Search customers">
@@ -525,6 +532,34 @@ $("#uploadBtn").onclick=()=>KEY?openUpload():gate();
 /* ---- key + load ---- */
 function gate(msg){$("#sendbar").hidden=true;$("#main").innerHTML=`<div class="gate"><b>Collections bot key</b><div class="hint">Enter the bot's admin key once on this device.</div><input id="kIn" type="password" style="background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px 12px;color:var(--text);font-size:14px" placeholder="Admin key">${msg?`<div class="hint" style="color:var(--bad)">${esc(msg)}</div>`:""}<button class="btn-red" id="kGo" type="button">Continue</button></div>`;
   $("#kGo").onclick=()=>{KEY=$("#kIn").value.trim();try{localStorage.setItem("acColKey",KEY)}catch(e){}load()};$("#kIn").onkeydown=e=>{if(e.key==="Enter")$("#kGo").click()}}
+
+/* ---- GPS (GoldStar) ---- */
+let VIEW="cust",G=null,gf="";
+const GK={oos:["Out of state","var(--bad)","k-oos","outside Ohio, 40+ mi"],silent:["Not reporting","var(--warn)","k-silent","no report 2+ days"],volt:["Low voltage","#fb923c","k-volt","possible unplug"],miles:["Over 3,000 mi/mo","#a78bfa","k-miles","after 7+ days of readings"],sub:["Subscription","var(--ach)","k-sub","expiring or suspended"],nogps:["No GPS","var(--text3)","k-nogps","no unit for this VIN"]};
+function gpsSeen(t){if(!t)return"—";const d=Math.floor((Date.now()-t)/864e5);return d<=0?"Today":d===1?"Yesterday":new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric",year:d>300?"numeric":undefined})}
+async function gpsView(){
+  $("#sendbar").hidden=true;$("#gpsBtn").textContent="Customers";
+  if(!G){$("#main").innerHTML=`<div class="note">Loading GPS…</div>`;try{G=await api("/api/gps")}catch(e){$("#main").innerHTML=`<div class="gate"><b>Can't load GPS</b><div class="hint">${esc(e.message)}</div></div>`;return}if(VIEW!=="gps")return}
+  if(!G.at){$("#main").innerHTML=`<div class="gate"><b>No GPS data yet</b><div class="hint">The AC GPS – GoldStar sync extension sends GoldStar data once a day. Open it on the office computer and click Run now.</div></div>`;return}
+  const cnt={};G.alerts.forEach(a=>cnt[a.type]=(cnt[a.type]||0)+1);const L=G.alerts.filter(a=>!gf||a.type===gf);
+  $("#main").innerHTML=`<div class="note">GoldStar checked ${esc(new Date(G.at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}. Matched to the Frazer export by the last 6 of the VIN. Mark checked hides an alert until something changes.</div>
+  <section class="tiles">${Object.entries(GK).map(([k,v])=>`<button class="tile${gf===k?" on":""}" style="--c:${v[1]}" data-gk="${k}"><div class="tile-val">${cnt[k]||0}</div><div class="tile-lbl">${v[0]}</div><div class="tile-sub">${v[3]}</div></button>`).join("")}</section>
+  <section class="list"><div class="grow head"><div>Alert</div><div>Customer</div><div>Last location</div><div>Last seen</div><div class="r">Past due</div><div>Detail</div></div>
+  ${L.length?L.map(a=>`<div class="grow" data-gkey="${esc(a.key)}"><div><span class="pill ${GK[a.type][2]}">${GK[a.type][0]}</span></div><div style="min-width:0"><div class="name">${esc(nm(a))}</div><div class="acct">#${esc(a.id)} · ${esc(a.car)} · VIN ${esc(a.vin6)}</div></div><div class="gdim">${a.city?esc(a.city+", "+a.st):"—"}</div><div class="gdim">${gpsSeen(a.seen)}</div><div class="r ${a.days>0?"late":"okc"}">${a.days>0?a.days+" days":"Current"}</div><div class="gdim">${esc(a.detail)}</div></div>`).join(""):`<div class="grow"><div></div><div class="gdim">Nothing to show.</div></div>`}</section>`;
+  $("#main").querySelectorAll("[data-gk]").forEach(b=>b.onclick=()=>{gf=gf===b.dataset.gk?"":b.dataset.gk;gpsView()});
+  $("#main").querySelectorAll("[data-gkey]").forEach(r=>r.onclick=()=>gpsPanel(r.dataset.gkey));
+}
+function gpsPanel(key){const a=G.alerts.find(x=>x.key===key);if(!a)return;const u=(G.units||{})[a.id];
+  const map=a.lat!=null?`https://www.google.com/maps?q=${a.lat},${a.lng}`:"";
+  $("#panel").innerHTML=`<div class="p-head"><div style="min-width:0"><h2>${esc(nm(a))}</h2><div class="acct">#${esc(a.id)} · ${esc(a.car)} · VIN …${esc(a.vin6)}</div><div style="margin-top:6px"><span class="pill ${GK[a.type][2]}">${GK[a.type][0]}</span></div></div><button class="p-close" type="button" aria-label="Close" onclick="closePanel()">×</button></div>
+  <div class="p-body"><div class="facts"><div class="fact"><div class="tile-lbl">GPS serial</div><b class="acct" style="font-size:11px;color:var(--text)">${esc(a.sn||"—")}</b></div><div class="fact"><div class="tile-lbl">Last seen</div><b>${gpsSeen(a.seen)}</b></div><div class="fact"><div class="tile-lbl">Past due</div><b class="${a.days>0?"late":"okc"}">${a.days>0?a.days+" d":"Current"}</b></div></div>
+  <div class="lastbox">${esc(a.detail)}${a.city?`<br>Last location: <b>${esc(a.city+", "+a.st)}</b>`:""}${u&&u.odo!=null?`<br>Odometer: <b>${(+u.odo).toLocaleString()}</b>${u.moMiles!=null?` · ${u.moMiles.toLocaleString()} mi/month pace`:""}`:""}${u&&u.volts!=null?`<br>Battery: <b>${(+u.volts).toFixed(1)} V</b>`:""}${u&&u.renew?`<br>Subscription renews: <b>${esc(u.renew)}</b>`:""}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">${map?`<a class="btn-red" style="text-decoration:none" href="${map}" target="_blank" rel="noopener">Open map</a>`:""}<a class="btn-ghost" style="text-decoration:none" href="https://track.goldstarcms.com/" target="_blank" rel="noopener">Open GoldStar</a><button class="btn-ghost" type="button" id="gpsChk">Mark checked</button><button class="btn-ghost" type="button" id="gpsCust">Open customer</button></div></div>`;
+  $("#panel").classList.add("show");$("#scrim").classList.add("show");
+  $("#gpsChk").onclick=async()=>{try{await api("/api/gpscheck",{key:a.key,sig:a.sig});G.alerts=G.alerts.filter(x=>x.key!==a.key);closePanel();gpsView();toast("Marked checked")}catch(e){toast(e.message)}};
+  $("#gpsCust").onclick=()=>{VIEW="cust";$("#gpsBtn").textContent="GPS";closePanel();render();openPanel(a.id)};
+}
+$("#gpsBtn").onclick=()=>{VIEW=VIEW==="gps"?"cust":"gps";if(VIEW==="gps")G=null;else $("#gpsBtn").textContent="GPS";closePanel();render()};
 async function load(){if(!KEY)return gate();
   try{S=await api("/api/state");build();render()}catch(e){if(e.status===401){KEY="";try{localStorage.removeItem("acColKey")}catch(x){}gate("Wrong key, try again.")}else $("#main").innerHTML=`<div class="gate"><b>Can't reach the bot</b><div class="hint">${esc(e.message)}</div><button class="btn-red" onclick="load()">Retry</button></div>`}}
 $("#scrim").onclick=closePanel;
