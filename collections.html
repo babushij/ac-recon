@@ -132,6 +132,7 @@ html[data-theme=light] .scrim,html[data-theme=light] .modal{background:rgba(20,3
 .grow:hover{background:var(--surface2)}.grow:last-child{border-bottom:none}.grow.head{cursor:default;background:var(--surface2);font-size:9px;font-weight:700;letter-spacing:1px;color:var(--text3);text-transform:uppercase;padding-block:8px}
 .k-oos{color:var(--bad)}.k-silent{color:var(--warn)}.k-volt{color:#fb923c}.k-miles{color:#a78bfa}.k-sub{color:var(--ach)}.k-nogps{color:var(--text3)}
 .gdim{color:var(--text3);font-size:12px}
+.c-cust .name{margin-bottom:4px;line-height:1.5}
 @media (max-width:760px){.grow{grid-template-columns:110px minmax(0,1fr) 80px}.grow>:nth-child(3),.grow>:nth-child(4),.grow>:nth-child(6){display:none}}
 </style></head>
 <body>
@@ -536,7 +537,7 @@ function gate(msg){$("#sendbar").hidden=true;$("#main").innerHTML=`<div class="g
 /* ---- GPS (GoldStar) ---- */
 let VIEW="cust",G=null,gf="";
 const GPRI=["oos","silent","volt","miles","nogps","sub"];
-function gpsBadge(c){if(!G||!G.alerts)return"";const a=G.alerts.filter(x=>x.id===c.id).sort((x,y)=>GPRI.indexOf(x.type)-GPRI.indexOf(y.type))[0];if(!a)return (G.units||{})[c.id]?` <span class="pill" style="margin-left:6px;vertical-align:1px;color:var(--ok)" title="GPS reporting normally">GPS ✓</span>`:"";return ` <span class="pill ${GK[a.type][2]}" style="margin-left:6px;vertical-align:1px" title="${esc(a.detail)}">GPS · ${a.type==="oos"?esc(a.st):GK[a.type][0]}</span>`}
+function gpsBadge(c){if(!G||!G.alerts)return"";const a=G.alerts.filter(x=>x.id===c.id).sort((x,y)=>GPRI.indexOf(x.type)-GPRI.indexOf(y.type))[0];if(!a)return (G.units||{})[c.id]?` <span class="pill" style="margin-left:6px;vertical-align:1px;padding:1px 6px;font-size:8.5px;color:var(--ok)" title="GPS reporting normally">GPS ✓</span>`:"";return ` <span class="pill ${GK[a.type][2]}" style="margin-left:6px;vertical-align:1px;padding:1px 6px;font-size:8.5px" title="${esc(a.detail)}">GPS · ${a.type==="oos"?esc(a.st):GK[a.type][0]}</span>`}
 const GK={oos:["Out of state","var(--bad)","k-oos","outside Ohio, 40+ mi"],silent:["Not reporting","var(--warn)","k-silent","no report 2+ days"],volt:["Low voltage","#fb923c","k-volt","possible unplug"],miles:["Over 3,000 mi/mo","#a78bfa","k-miles","after 7+ days of readings"],sub:["Subscription","var(--ach)","k-sub","expiring or suspended"],nogps:["No GPS","var(--text3)","k-nogps","no unit for this VIN"]};
 function gpsSeen(t){if(!t)return"—";const d=Math.floor((Date.now()-t)/864e5);return d<=0?"Today":d===1?"Yesterday":new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric",year:d>300?"numeric":undefined})}
 async function gpsView(){
