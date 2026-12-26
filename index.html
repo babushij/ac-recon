@@ -7876,9 +7876,9 @@ async function frazerLoad(){
       inv.lines.forEach(l=>{
         const a=l.assign;if(!a||(a.kind!=='vehicle'&&a.kind!=='stock'))return;
         if(sent[l.idx])return;
-        const v=a.kind==='vehicle'?getV(a.vehicleId):null;
+        const v=a.kind==='vehicle'?getV(a.vehicleId):frazerFindCar(a.stock,a.vin6);
         const amt=(typeof l.lineTotal==='number'?l.lineTotal:(parseFloat(l.eachCost)||0)*(parseInt(l.quantity)||1));
-        rows.push({key:inv.id+'|'+l.idx,invId:inv.id,idx:l.idx,vid:a.vehicleId||'',vehicle:a.kind==='stock'?('Stock '+(a.stock||a.vin6||'?')+' (gas/card, not tied to AC Recon)'):(v?vehName(v):'(vehicle removed)'),stock:a.kind==='stock'?(a.stock||''):(v?(v.stockNumber||''):''),vin:a.kind==='stock'?String(a.vin6||''):(v?String(v.vin||''):''),veh:v?[v.year,v.make,v.model].map(x=>String(x||'').replace(/[|\t\r\n]/g,' ').trim()).join('|'):'',
+        rows.push({key:inv.id+'|'+l.idx,invId:inv.id,idx:l.idx,vid:a.vehicleId||'',vehicle:a.kind==='stock'?(v?vehName(v)+' (gas/card)':'Stock '+(a.stock||a.vin6||'?')+' (gas/card, not tied to AC Recon)'):(v?vehName(v):'(vehicle removed)'),stock:a.kind==='stock'?(a.stock||(v?(v.stockNumber||''):'')):(v?(v.stockNumber||''):''),vin:a.kind==='stock'?String((v&&v.vin)||a.vin6||''):(v?String(v.vin||''):''),veh:v?[v.year,v.make,v.model].map(x=>String(x||'').replace(/[|\t\r\n]/g,' ').trim()).join('|'):'',
           dateMs:inv.invoiceMs,vendorName:inv.vendorName||inv.vendor||'',desc:l.description||'',pn:l.partNumber||'',qty:parseInt(l.quantity)||1,amount:Math.round(amt*100)/100,order:inv.orderNumber||''});
       });
     });
@@ -7886,6 +7886,17 @@ async function frazerLoad(){
     FRZ.rows=rows;FRZ.loaded=true;
   }catch(e){console.error('frazerLoad',e);FRZ.msg='Could not load: '+(e.message||e);FRZ.loaded=true;}
   finally{FRZ.busy=false;if(ST.view==='frazer')render();}
+}
+// Gas/card charges only carry a typed stock # or last 6 of the VIN. Once a car is sold Frazer may not find it by that stock #,
+// so look the car up here and send its VIN + year/make/model too. Only used when exactly one car matches.
+function frazerFindCar(stock,vin6){
+  const n=x=>String(x||'').trim().toUpperCase();const st=n(stock),v6=n(vin6);const all=ST.vehicles||[];
+  const one=f=>{const m=[...new Map(all.filter(v=>n(v.vin).length>=6).filter(f).map(v=>[n(v.vin),v])).values()];return m.length===1?m[0]:null;};
+  const byVin=x=>x.length===6?one(v=>n(v.vin).slice(-6)===x):null;
+  const cur=st?all.filter(v=>n(v.stockNumber)===st).length:0;
+  const s=st?(cur?one(v=>n(v.stockNumber)===st):one(v=>(v.visits||[]).some(x=>n(x.stockNumber)===st))):null;
+  if(v6){const v=byVin(v6);return s&&v&&n(s.vin)!==n(v.vin)?null:v||(s&&n(s.vin).slice(-6)===v6?s:null);}
+  return s||(cur?null:byVin(st));
 }
 function frazerProblem(r){
   if(!r.stock&&r.vin.length<6)return'No stock # or VIN on the car';
