@@ -128,7 +128,7 @@ html[data-theme=light] .scrim,html[data-theme=light] .modal{background:rgba(20,3
 .toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:var(--surface3);border:1px solid var(--border2);color:var(--text);padding:9px 16px;border-radius:var(--r-md);font-size:12px;font-weight:600;opacity:0;transition:all .2s;z-index:60;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .gate{max-width:380px;margin:60px auto;background:var(--surface);border:1px solid var(--border);border-top:2px solid var(--red);border-radius:var(--r-lg);padding:20px;display:flex;flex-direction:column;gap:12px}
-.gseen{display:none}.grow{display:grid;grid-template-columns:130px minmax(0,1.5fr) minmax(0,1.1fr) 140px 90px minmax(0,1.2fr);gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.gseen{display:none}.rrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--border)}.rrow:last-child{border-bottom:none}.grow{display:grid;grid-template-columns:130px minmax(0,1.5fr) minmax(0,1.1fr) 140px 90px minmax(0,1.2fr);gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer}
 .grow:hover{background:var(--surface2)}.grow:last-child{border-bottom:none}.grow.head{cursor:default;background:var(--surface2);font-size:9px;font-weight:700;letter-spacing:1px;color:var(--text3);text-transform:uppercase;padding-block:8px}
 .k-oos{color:var(--bad)}.k-silent{color:var(--warn)}.k-volt{color:#fb923c}.k-miles{color:#a78bfa}.k-sub{color:var(--ach)}.k-nogps{color:var(--text3)}
 .gdim{color:var(--text3);font-size:12px}
@@ -139,6 +139,7 @@ html[data-theme=light] .scrim,html[data-theme=light] .modal{background:rgba(20,3
 <header class="topbar">
   <div class="logo"><span class="logo-dot"></span><div><div class="logo-mark">AC Collections</div><div class="logo-sub" id="sub">WhatsApp payment bot</div></div></div>
   <button class="btn-ghost" id="gpsBtn" type="button">GPS</button>
+  <button class="btn-ghost" id="repoBtn" type="button">Repo</button>
   <button class="btn-ghost" id="coachBtn" type="button">Bot coaching</button>
   <button class="btn-ghost" id="logBtn" type="button">Send history</button>
   <button class="btn-red" id="uploadBtn" type="button">Upload Frazer export</button>
@@ -200,7 +201,8 @@ function build(){
     return {...r,k,grp,manual:!!k.grp,lang:S.langs[r.id]||(r.first?"EN":"ES"),on:k.on||PH.map(p=>p[0]).filter(x=>r.phones[x])}});
 }
 const autoInactive=c=>c.days>180||!c.due;
-const inactive=c=>!!S.offs[c.id]||(autoInactive(c)&&c.k.status!=="active");
+const gone=c=>!!(c.k.repo&&c.k.repo.st==="done");
+const inactive=c=>!!S.offs[c.id]||gone(c)||(autoInactive(c)&&c.k.status!=="active");
 function numbers(c){const info=S.phones[c.id]||{},bad=new Set(info.bad||[]),seen=new Set(),out=[];
   for(const [k,l] of PH){const v=c.phones[k];if(!v)continue;const n=d10(v);const dup=seen.has(n);seen.add(n);out.push({k,l,v,n,dup,bad:bad.has(n),on:c.on.includes(k)})}
   const usable=out.filter(p=>p.on&&!p.bad&&!p.dup&&p.n.length===10);
@@ -215,6 +217,7 @@ const minAmt=c=>c.k.min!=null&&c.k.min!==""?+c.k.min:Math.ceil(askAmt(c)*90)/100
 // The app's own promise wins; otherwise a future Promise Date from Frazer counts
 const openPromise=c=>{const p=c.k.promise;if(p&&p.date>=todayYMD())return p;return c.fpromise&&c.fpromise>=todayYMD()?{date:c.fpromise,amount:null,by:"frazer"}:null};
 function plan(c){
+  if(gone(c))return {no:"Repossessed"};
   if(inactive(c))return {no:"Inactive"};
   if(c.grp==="ach")return {no:"ACH autopay"};
   const pr=openPromise(c);if(pr)return {no:"Promise "+fmtYMD(pr.date)+(pr.amount?" · "+money(pr.amount):" (Frazer)"),promise:true};
@@ -233,7 +236,9 @@ function plan(c){
 /* ---- render ---- */
 function render(){
   if(!KEY)return gate();
+  $("#gpsBtn").textContent=VIEW==="gps"?"Customers":"GPS";repoLabel();
   if(VIEW==="gps")return gpsView();
+  if(VIEW==="repo")return repoView();
   if(!S.customers){$("#sendbar").hidden=true;$("#main").innerHTML=`<div class="gate"><b>No customers yet</b><div class="hint">Upload today's Frazer BHPH export to load customers. Your language, status, ACH and number settings are kept between uploads.</div><button class="btn-red" onclick="openUpload()">Upload Frazer export</button></div>`;return}
   if(!$("#tiles")){$("#main").innerHTML=`<div id="inboxBar"></div><div class="note" id="note"></div><section class="tiles" id="tiles"></section>
   <div class="toolbar"><input id="q" type="search" placeholder="Search name, account, phone, vehicle or VIN" aria-label="Search customers">
@@ -286,7 +291,7 @@ function list(){const rs=rows();
     const amt=c.past>0?`<span class="${c.days>0?"late":""}">${money(c.past)}</span>${c.days>0?`<div class="acct">${c.days} days late</div>`:""}`:c.past<0?`<span class="okc">${money(-c.past)}</span><div class="acct">paid ahead</div>`:`<span style="color:var(--text3)">—</span>`;
     h+=`<div class="row ${c.id===selId?"sel":""} ${inactive(c)?"dim":""} ${picked.has(c.id)?"picked":""}" data-id="${c.id}" tabindex="0" role="button">
       <div class="c-pick"><input type="checkbox" class="pick" ${picked.has(c.id)?"checked":""} ${p.group?"":"disabled"} aria-label="Select ${esc(nm(c))}" title="${p.group?"Select to send":esc(p.no)}"></div>
-      <div class="c-cust" style="min-width:0"><div class="name">${esc(nm(c))}${gpsBadge(c)}</div><div class="acct">#${c.id} · ${esc(c.car)}${c.vin6?" · VIN "+esc(c.vin6):""} · ${(()=>{const u=nu.use||(p.to&&p.to.sms?p.to:null);return u?esc(u.v)+(u.sms?" (text)":u.k!=="cell"?" ("+u.l.toLowerCase()+")":""):'<span style="color:var(--bad)">no number</span>'})()}</div>
+      <div class="c-cust" style="min-width:0"><div class="name">${esc(nm(c))}${gpsBadge(c)}${repoBadge(c)}</div><div class="acct">#${c.id} · ${esc(c.car)}${c.vin6?" · VIN "+esc(c.vin6):""} · ${(()=>{const u=nu.use||(p.to&&p.to.sms?p.to:null);return u?esc(u.v)+(u.sms?" (text)":u.k!=="cell"?" ("+u.l.toLowerCase()+")":""):'<span style="color:var(--bad)">no number</span>'})()}</div>
       ${(()=>{const u=unreadOf(c);if(!u.length)return"";const h=u.some(x=>x.handoff),last=u.sort((a,b)=>b.at.localeCompare(a.at))[0];return `<div><span class="newmsg ${h?"":"bot"}">${h?"Needs a person":"New message · bot answered"}${last.via==="text"?" · text":""}</span> <span class="acct" style="color:var(--text)">“${esc(last.text.slice(0,70))}”</span></div>`})()}
       ${(()=>{const n=latestNote(c);return n?`<div class="acct" style="color:var(--text3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📝 ${esc(n.src==="App"?n.d.toLocaleDateString("en-US",{month:"numeric",day:"numeric"})+" "+n.t:n.t)}</div>`:""})()}</div>
       <div class="c-lang"><span class="ls">${["EN","ES"].map(l=>`<button type="button" data-l="${l}" class="${c.lang===l?"on":""}" aria-label="${l==="EN"?"English":"Spanish"}">${l}</button>`).join("")}</span></div>
@@ -337,6 +342,8 @@ function panel(){const c=C.find(x=>x.id===selId);if(!c)return;const p=plan(c),nu
       <div class="hint">${c.k.sms?"If none of the numbers above has WhatsApp, reminders go by text to this number. If they reply STOP, the bot turns this off on its own.":"Only tick this when the customer has signed the Message Consent form (text box ticked). Without it, customers with no WhatsApp get no reminders."}</div></div>
     <div class="two"><div class="field"><label for="fStat">Status</label><select id="fStat"><option value="active" ${!inactive(c)?"selected":""}>Active</option><option value="inactive" ${inactive(c)?"selected":""}>Inactive${autoInactive(c)?" (auto)":""}</option></select></div>
       <div class="field"><label for="fLang">Language</label><select id="fLang"><option value="EN" ${c.lang==="EN"?"selected":""}>English</option><option value="ES" ${c.lang==="ES"?"selected":""}>Español</option></select></div></div>
+    <div class="field"><label for="fRepo">Repo</label><select id="fRepo"><option value="">Not in repo</option><option value="sched" ${c.k.repo&&c.k.repo.st==="sched"?"selected":""}>Scheduled for repo</option><option value="done" ${gone(c)?"selected":""}>Repossessed</option></select>
+      <div class="hint">${gone(c)?"Repossessed "+fmtYMD(c.k.repo.done||c.k.repo.at)+". No reminders go out.":c.k.repo?"Scheduled "+fmtYMD(c.k.repo.at)+". Reminders keep going until it's marked repossessed.":"Reminders keep going while a car is scheduled and stop once it's repossessed."}</div></div>
     <div class="field"><label for="fGrp">Group</label><select id="fGrp">${["cur","30","60","ach"].map(k=>`<option value="${k}" ${c.grp===k?"selected":""}>${GROUPS[k].label}${k===ag?" (auto)":""}</option>`).join("")}</select>
       <div class="hint">${c.grp==="ach"?"ACH autopay: no messages. Stays ACH on every upload.":c.manual?"Set by hand. Pick the (auto) group to go back to sorting by days late.":"Sorted by days late on each upload."}</div></div>
     ${c.grp==="30"||c.grp==="60"?`<div class="two"><div class="field"><label for="fExtra">Catch-up extra</label><div class="money"><input id="fExtra" inputmode="decimal" value="${esc(c.k.extra||"")}" placeholder="0"></div></div>
@@ -366,6 +373,7 @@ function panel(){const c=C.find(x=>x.id===selId);if(!c)return;const p=plan(c),nu
   $("#panel").querySelectorAll(".sw").forEach(sw=>sw.onchange=()=>save(c,{on:PH.map(x=>x[0]).filter(k=>{const e=$("#panel .sw[data-k='"+k+"']");return e?e.checked:c.on.includes(k)})}));
   $("#fLang").onchange=e=>save(c,null,{lang:e.target.value});
   $("#fStat").onchange=e=>setActive(c,e.target.value==="active");
+  $("#fRepo").onchange=e=>setRepo(c.id,e.target.value);
   $("#fGrp").onchange=e=>{const v=e.target.value;save(c,v==="ach"?{ach:true,grp:null}:{ach:null,grp:v===ag?null:v})};
   const fs=$("#fSms");if(fs)fs.onchange=()=>{if(fs.checked){const ns=numbers(c).all.filter(x=>!x.dup&&x.n.length===10);const pick=ns.find(x=>x.k==="cell")||ns[0];if(!pick){fs.checked=false;toast("No phone number to text");return}save(c,{sms:{number:pick.n,date:todayYMD()}})}else save(c,{sms:null})};
   const fsn=$("#fSmsNum");if(fsn)fsn.onchange=()=>save(c,{sms:{...c.k.sms,number:fsn.value}});
@@ -381,7 +389,7 @@ function panel(){const c=C.find(x=>x.id===selId);if(!c)return;const p=plan(c),nu
   $("#fPDate").onchange=sp;$("#fPAmt").onchange=sp;
   const pc=$("#pClear");if(pc)pc.onclick=e=>{e.preventDefault();save(c,{promise:null})};
   ["#fExtra","#fMin"].forEach(s=>{const e=$(s);if(e)e.onchange=()=>save(c,{[s==="#fExtra"?"extra":"min"]:e.value===""?null:+e.value})})}
-function setActive(c,on){if(on)save(c,{status:autoInactive(c)?"active":null},{off:false});else save(c,{status:null},{off:true})}
+function setActive(c,on){if(gone(c)){toast("Repossessed. Change the Repo setting first.");render();return}if(on)save(c,{status:autoInactive(c)?"active":null},{off:false});else save(c,{status:null},{off:true})}
 async function save(c,patch,other={}){
   try{
     if(patch){const d=await api("/api/cust",{id:c.id,patch});if(Object.keys(d.cust).length)S.cust[c.id]=d.cust;else delete S.cust[c.id]}
@@ -542,7 +550,7 @@ const GK={oos:["Out of state","var(--bad)","k-oos","outside Ohio, 40+ mi"],silen
 function gpsSeen(t){if(!t)return"—";const x=new Date(t),day=v=>new Date(v).setHours(0,0,0,0),d=Math.round((day(Date.now())-day(x))/864e5),h=x.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});return(d<=0?"Today":d===1?"Yesterday":x.toLocaleDateString("en-US",{month:"short",day:"numeric",year:d>300?"numeric":undefined}))+", "+h}
 function gpsFresh(){const at=+new Date(G.at),u=Object.values(G.units||{}),n=ms=>u.filter(x=>x.seen&&at-new Date(x.seen)<ms).length;return`${u.length} cars updated · ${n(864e5)} reported in 24 hours · ${n(36e5)} in the last hour`}
 async function gpsView(){
-  $("#sendbar").hidden=true;$("#gpsBtn").textContent="Customers";
+  $("#sendbar").hidden=true;
   if(!G){$("#main").innerHTML=`<div class="note">Loading GPS…</div>`;try{G=await api("/api/gps")}catch(e){$("#main").innerHTML=`<div class="gate"><b>Can't load GPS</b><div class="hint">${esc(e.message)}</div></div>`;return}if(VIEW!=="gps")return}
   if(!G.at){$("#main").innerHTML=`<div class="gate"><b>No GPS data yet</b><div class="hint">The AC GPS – GoldStar sync extension sends GoldStar data once a day. Open it on the office computer and click Run now.</div></div>`;return}
   const ACT=G.alerts.filter(a=>{const c=C.find(x=>x.id===a.id);return c&&(gAll||!inactive(c))});const cnt={};ACT.forEach(a=>cnt[a.type]=(cnt[a.type]||0)+1);const L=ACT.filter(a=>!gf||a.type===gf);
@@ -566,6 +574,31 @@ function gpsPanel(key){const a=G.alerts.find(x=>x.key===key);if(!a)return;const 
   $("#gpsCust").onclick=()=>{VIEW="cust";$("#gpsBtn").textContent="GPS";closePanel();render();openPanel(a.id)};
 }
 $("#gpsBtn").onclick=()=>{VIEW=VIEW==="gps"?"cust":"gps";if(VIEW==="gps")G=null;else $("#gpsBtn").textContent="GPS";closePanel();render()};
+/* ---- Repo: scheduled / repossessed. Kept with the customer's settings, with a copy of name and car so it stays listed after Frazer drops the account ---- */
+let rTab="sched";
+const repoAll=()=>Object.entries(S.cust||{}).filter(([,k])=>k.repo).map(([id,k])=>{const c=C.find(x=>x.id===id),q=k.repo;return{id,r:q,c,name:c?nm(c):q.name||"#"+id,car:c?c.car:q.car||"",vin6:c?c.vin6:q.vin6||"",days:c?c.days:q.days||0}});
+function repoLabel(){const n=repoAll().filter(x=>x.r.st==="sched").length;$("#repoBtn").textContent=VIEW==="repo"?"Customers":"Repo"+(n?" ("+n+")":"")}
+function repoBadge(c){const q=c.k.repo;return q?` <span class="pill ${q.st==="done"?"k-oos":"k-silent"}" style="margin-left:6px;vertical-align:1px;padding:1px 6px;font-size:8.5px">${q.st==="done"?"Repossessed":"Repo scheduled"}</span>`:""}
+async function setRepo(id,st){const k=S.cust[id]||{},old=k.repo||null,c=C.find(x=>x.id===id),t=todayYMD();if((old?old.st:"")===st)return;
+  const was=old&&old.st==="done"?!!old.off:!!S.offs[id];
+  const base=old||{name:c?nm(c):"",car:c?c.car:"",vin6:c?c.vin6:"",days:c?c.days:0,at:t};
+  let q=null;if(st==="done")q={...base,st,done:t,off:was,days:c?c.days:base.days};else if(st==="sched"){q={...base,st};delete q.done;delete q.off}
+  const x=c||{id,first:"",last:base.name||"#"+id};
+  picked.delete(id);
+  if(st==="done")await save(x,{repo:q},{off:true});
+  else if(old&&old.st==="done")await save(x,{repo:q},{off:was});
+  else await save(x,{repo:q})}
+function repoView(){
+  $("#sendbar").hidden=true;const all=repoAll(),n=s=>all.filter(x=>x.r.st===s).length,L=all.filter(x=>x.r.st===rTab).sort((a,b)=>String(b.r.done||b.r.at).localeCompare(String(a.r.done||a.r.at)));
+  $("#main").innerHTML=`<div class="note">To add a car, open the customer and set <b>Repo</b>. Reminders keep going while a car is scheduled and stop once it's repossessed.</div>
+  <div class="toolbar"><div class="seg"><button type="button" data-rt="sched" class="${rTab==="sched"?"on":""}">Scheduled for repo (${n("sched")})</button><button type="button" data-rt="done" class="${rTab==="done"?"on":""}">Repossessed (${n("done")})</button></div></div>
+  <section class="list">${L.length?L.map(x=>{const u=(G&&G.units||{})[x.id];return`<div class="rrow" data-rid="${esc(x.id)}"><div class="rinfo" style="min-width:0;flex:1 1 260px"><div class="name">${esc(x.name)}</div><div class="acct">#${esc(x.id)} · ${esc(x.car)}${x.vin6?" · VIN "+esc(x.vin6):""}</div><div class="gdim" style="margin-top:3px">${u&&u.city?"GPS: "+(u.lat!=null?`<a href="https://www.google.com/maps?q=${+u.lat},${+u.lng}" target="_blank" rel="noopener" style="color:var(--text2)">${esc(u.city+", "+u.st)}</a>`:esc(u.city+", "+u.st))+" · "+gpsSeen(u.seen):"No GPS location"}</div></div>
+    <div style="flex:0 0 150px"><b class="${x.days>0?"late":"okc"}">${x.days>0?x.days+" days late":"Current"}</b><div class="acct">${x.r.st==="done"?"Repossessed "+fmtYMD(x.r.done||x.r.at):"Scheduled "+fmtYMD(x.r.at)}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${x.r.st==="done"?`<button class="btn-ghost" type="button" data-rs="sched">Move back to scheduled</button>`:`<button class="btn-red" type="button" data-rs="done">Mark repossessed</button><button class="btn-ghost" type="button" data-rs="">Cancel repo</button>`}${x.c?`<button class="btn-ghost" type="button" data-ro="1">Open customer</button>`:""}</div></div>`}).join(""):`<div class="rrow"><div class="gdim">${rTab==="sched"?"No cars scheduled for repo.":"No repossessed cars."}</div></div>`}</section>`;
+  $("#main").querySelectorAll("[data-rt]").forEach(b=>b.onclick=()=>{rTab=b.dataset.rt;repoView()});
+  $("#main").querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>{b.disabled=true;setRepo(b.closest(".rrow").dataset.rid,b.dataset.rs).finally(()=>{b.disabled=false})});
+  $("#main").querySelectorAll("[data-ro]").forEach(b=>b.onclick=()=>{const id=b.closest(".rrow").dataset.rid;VIEW="cust";render();openPanel(id)})}
+$("#repoBtn").onclick=()=>{VIEW=VIEW==="repo"?"cust":"repo";closePanel();render()};
 async function load(){if(!KEY)return gate();
   try{S=await api("/api/state");try{G=await api("/api/gps")}catch(e){}build();render()}catch(e){if(e.status===401){KEY="";try{localStorage.removeItem("acColKey")}catch(x){}gate("Wrong key, try again.")}else $("#main").innerHTML=`<div class="gate"><b>Can't reach the bot</b><div class="hint">${esc(e.message)}</div><button class="btn-red" onclick="load()">Retry</button></div>`}}
 $("#scrim").onclick=closePanel;
