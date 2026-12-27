@@ -2847,7 +2847,15 @@ function webUse(rows){
 }
 function webCar(v){return WEB.vin.get(String(v.vin||'').trim().toUpperCase())||null;}
 function webPhoto(v){const w=webCar(v);return w?w.pic:'';}
-function carPic(v){return photoUrl(v.photos&&v.photos[0])||webPhoto(v);}
+// website photo first; the auction / shop photo until there is one (it stays in the Photos tab)
+function carPic(v){return webPhoto(v)||photoUrl(v.photos&&v.photos[0]);}
+// a website photo that will not load: drop it and go back to the car's own photo
+let _webPicT=null;
+document.addEventListener('error',e=>{
+  const im=e.target;if(!im||im.tagName!=='IMG') return;
+  let hit=false;const u=im.getAttribute('src');WEB.vin.forEach(w=>{if(w.pic&&w.pic===u){w.pic='';hit=true;}});if(!hit) return;
+  clearTimeout(_webPicT);_webPicT=setTimeout(()=>{const a=document.activeElement;if(ST.role&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();},400);
+},true);
 function webLinkHTML(v,small){
   const w=webCar(v);if(!w) return '';
   const g='<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c2.2 2 2.8 4 2.8 6.3S10.2 12.3 8 14.3C5.8 12.3 5.2 10.3 5.2 8S5.8 3.7 8 1.7z"/></svg>';
