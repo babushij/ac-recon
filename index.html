@@ -704,6 +704,17 @@ html[data-theme=light] .role-name{color:#14213d}
   html[data-theme=light] .tb-names #topbar-title{color:#14213d}
   .topbar-actions{grid-area:2/1/3/4;justify-self:end;max-width:44%}
 }
+
+/* website link and photo */
+.car-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 14px;margin-bottom:14px;align-items:start}
+.car-head .back-btn{justify-self:start}.car-head #status-badges{grid-column:1/-1}
+.car-head.has-pic{grid-template-columns:300px minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:"back info" "pic info" "pic tags";gap:12px 20px}
+.has-pic .back-btn{grid-area:back}.has-pic .ch-info{grid-area:info}.has-pic .web-pic{grid-area:pic}.has-pic #status-badges{grid-area:tags;grid-column:auto}
+.web-pic{width:0;min-width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block}
+@media(max-width:700px){.car-head.has-pic{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"back" "pic" "info" "tags";gap:12px 14px}}
+.web-link{display:inline-flex;align-items:center;gap:5px;color:#7cb4f5;font-weight:700;text-decoration:none;border:1px solid #2f5f96;background:#0f2440;border-radius:8px;padding:3px 10px;font-size:12px;vertical-align:middle;white-space:nowrap}
+.web-link.sm{border:0;background:none;padding:4px 2px;font-size:inherit}
+html[data-theme=light] .web-link{color:#1257b0;background:#e3eefc;border-color:#9dbfe8}html[data-theme=light] .web-link.sm{background:none}
 </style>
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -2822,6 +2833,39 @@ function stuckInfo(v){
   return {stuck:reasons.length>0, days:d, reasons};
 }
 
+// ── WEBSITE LINKS — page and first photo of each car on autoconnectionoh.com, from the competitor monitor's daily list of our own cars ──
+const WEB_LINKS_URL='https://babushij.github.io/competitor-monitor/data/mine.json';
+let WEB={vin:new Map(),ok:false};
+function webUse(rows){
+  const vin=new Map();
+  (Array.isArray(rows)?rows:[]).forEach(([k,url,pic])=>{
+    if(!/^https:\/\/www\.autoconnectionoh\.com\/Inventory\/Details\/[0-9a-f-]{36}$/i.test(url||'')) return;
+    vin.set(String(k).toUpperCase(),{url,pic:/^https:\/\/[a-z0-9.-]+\.carsforsale\.com\/[^"'<>\s]+$/i.test(pic||'')?pic:''});
+  });
+  if(!vin.size) return false;
+  WEB={vin,ok:true};return true;
+}
+function webCar(v){return WEB.vin.get(String(v.vin||'').trim().toUpperCase())||null;}
+function webPhoto(v){const w=webCar(v);return w?w.pic:'';}
+function carPic(v){return photoUrl(v.photos&&v.photos[0])||webPhoto(v);}
+function webLinkHTML(v,small){
+  const w=webCar(v);if(!w) return '';
+  const g='<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c2.2 2 2.8 4 2.8 6.3S10.2 12.3 8 14.3C5.8 12.3 5.2 10.3 5.2 8S5.8 3.7 8 1.7z"/></svg>';
+  return (small?' · ':'')+`<a class="web-link${small?' sm':''}" href="${w.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${g}${small?'Website':'View on website'}</a>`;
+}
+async function webLoad(){
+  try{
+    const r=await fetch(WEB_LINKS_URL);if(!r.ok) return;
+    const j=Object.entries(await r.json()).map(([k,c])=>[k,c&&c.url,c&&c.pic||'']),first=!WEB.ok;
+    if(!webUse(j)) return;
+    try{localStorage.setItem('acWebLinks',JSON.stringify(j));}catch(e){}
+    // show them right away the first time, unless someone is typing
+    const a=document.activeElement;
+    if(first&&ST.role&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();
+  }catch(e){console.warn('Website links not loaded:',e.message);}
+}
+try{const j=localStorage.getItem('acWebLinks');if(j) webUse(JSON.parse(j));}catch(e){}
+setTimeout(webLoad,1500);setInterval(webLoad,3600000);
 function vRowHTML(v){
   const sts=(v.statuses||[]).map(id=>SMAP[id]).filter(Boolean);
   const _vp=(v.parts||[]).reduce((a,p)=>a+((parseFloat(p.cost)||0)*(parseInt(p.qty)||1)),0);
@@ -2833,7 +2877,7 @@ function vRowHTML(v){
   const _stg=daysInStage(v);
   const _stuck=stuckInfo(v);
   const pri=v.priority?PMAP[v.priority]:null;
-  const photo=photoUrl(v.photos&&v.photos[0]);
+  const photo=carPic(v);
   const isSalePending=(v.statuses||[]).includes('sale_pending');
   const isSold=(v.statuses||[]).includes('sold');
   const borderColor=isSalePending?'#f59e0b55':isSold?'#10b98133':'#1e2230';
@@ -2865,7 +2909,7 @@ function vRowHTML(v){
     ${photo?`<div class="v-row-photo"><img src="${photo}" loading="lazy"></div>`:`<div class="v-row-photo-empty"><svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M2 10L4 5h8l2 5H2z" stroke="#374151" stroke-width="1.2" fill="none"/></svg></div>`}
     <div style="min-width:0">
       <div class="v-name">${v.year||''} ${v.make||''} ${v.model||''}</div>
-      <div class="v-meta">#${v.stockNumber||'—'} · ...${(v.vin||'------').slice(-6)}${mech?` · ${mech.icon} ${mech.name}`:''}${mech2?` <span style="color:#9aa3b8">+</span> ${mech2.icon} ${mech2.name}`:''}${_stg>=1?` · <span style="color:${_stg>=7?'#f87171':'#555d73'}">${_stg}d in stage</span>`:''}</div>
+      <div class="v-meta">#${v.stockNumber||'—'} · ...${(v.vin||'------').slice(-6)}${webLinkHTML(v,1)}${mech?` · ${mech.icon} ${mech.name}`:''}${mech2?` <span style="color:#9aa3b8">+</span> ${mech2.icon} ${mech2.name}`:''}${_stg>=1?` · <span style="color:${_stg>=7?'#f87171':'#555d73'}">${_stg}d in stage</span>`:''}</div>
       ${v.apptDate?`<div style="font-size:11px;color:#06b6d4;font-weight:600;margin-top:4px;margin-bottom:2px">📅 ${new Date(v.apptDate).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</div>`:''}
       <div class="v-tags">${sts.map(s=>{
         // For customer_appt: drop the calendar icon since the date row above already shows it
@@ -5470,21 +5514,22 @@ function renderDetail(c,v){
   }
 
   c.innerHTML=`
-  <div style="display:flex;align-items:flex-start;gap:14px;margin-bottom:14px;flex-wrap:wrap">
+  <div class="car-head${webPhoto(v)?' has-pic':''}">
     <button class="back-btn" onclick="ST.view=ST.role==='manager'?'dashboard':ST.role==='sales'?'salespipeline':ST.role==='detailer'?'detailer':'mypipeline';render()">← Back</button>
-    <div style="flex:1;min-width:0">
+    <div class="ch-info">
       <div style="font-size:20px;font-weight:700;color:#fff;margin-bottom:3px">${v.year||''} ${v.make||''} ${v.model||''}</div>
       <div style="font-size:12px;color:#9aa3b8;display:flex;gap:12px;flex-wrap:wrap">
         <span>Stock: <strong style="color:#cdd3de">${v.stockNumber||'—'}</strong></span>
         <span>VIN: <strong style="color:#cdd3de;font-family:'Courier New',Courier,monospace">${vinHtml(v.vin)}</strong></span>
         <span>${v.color||''} · ${Number(v.mileage||0).toLocaleString()} mi</span>
-        ${ST.role==='manager'||ST.role==='sales'?`<button class="btn-ghost" style="padding:2px 9px;font-size:11px" onclick="editVehicleBasics('${v.id}')">✎ Edit stock / miles / color</button>`:''}
+        ${webLinkHTML(v,0)}${ST.role==='manager'||ST.role==='sales'?`<button class="btn-ghost" style="padding:2px 9px;font-size:11px" onclick="editVehicleBasics('${v.id}')">✎ Edit stock / miles / color</button>`:''}
         ${mech?`<span style="color:${mech.color}">${mech.icon} ${mech.name}</span>`:''}
         ${pri?`<span style="color:${pri.color}">${pri.icon} ${pri.label} priority</span>`:''}
       </div>
     </div>
+    ${webPhoto(v)?`<img class="web-pic" src="${webPhoto(v)}" alt="" onerror="this.closest('.car-head').classList.remove('has-pic');this.remove()">`:''}
+    <div id="status-badges" class="v-tags">${statusBadges(v)}</div>
   </div>
-  <div id="status-badges" class="v-tags" style="margin-bottom:14px">${statusBadges(v)}</div>
   <div id="detail-tabs" class="tabs">${TABS.map(t=>`<button class="tab-btn${ST.activeTab===t?' active':''}" onclick="ST.activeTab='${t}';refreshDetail()">${(t||'').charAt(0).toUpperCase()+(t||'').slice(1)}</button>`).join('')}</div>
   <div id="tab-content"></div>`;
 
@@ -6321,7 +6366,7 @@ function renderCompleted(c){
 
     html+=`<div style="background:#111318;border:1px solid ${isBooked?'#818cf844':hasReceipts?'#34d39933':'#1e2230'};border-radius:12px;padding:14px 16px;margin-bottom:10px;cursor:pointer" onclick="ST.selectedId='${v.id}';ST.view='detail';ST.activeTab='repairs';render()">
       <div style="display:flex;align-items:flex-start;gap:12px">
-        ${v.photos?.[0]?`<img src="${photoUrl(v.photos[0])}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex-shrink:0">`:
+        ${carPic(v)?`<img src="${carPic(v)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex-shrink:0">`:
           `<div style="width:56px;height:56px;background:#1e2230;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#7a8499;font-size:18px">🚗</div>`}
         <div style="flex:1;min-width:0">
           <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:2px">${v.year||''} ${v.make||''} ${v.model||''}</div>
@@ -6587,7 +6632,7 @@ function renderMechPipeline(c){
       }
     }
     return`<div class="vehicle-card-grid" data-vid="${v.id}">
-      ${v.photos?.[0]?`<div class="vcg-img"><img src="${photoUrl(v.photos[0])}" loading="lazy" style="width:100%;height:100%;object-fit:cover"></div>`:`<div class="vcg-img" style="display:flex;align-items:center;justify-content:center;color:#7a8499;font-size:12px">No photo</div>`}
+      ${carPic(v)?`<div class="vcg-img"><img src="${carPic(v)}" loading="lazy" style="width:100%;height:100%;object-fit:cover"></div>`:`<div class="vcg-img" style="display:flex;align-items:center;justify-content:center;color:#7a8499;font-size:12px">No photo</div>`}
       <div class="vcg-body">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
           <div style="font-size:14px;font-weight:600;color:#fff;flex:1;min-width:0">${v.year||''} ${v.make||''} ${v.model||''}</div>
@@ -6883,7 +6928,7 @@ function renderDetailerQueue(c){
   queue.forEach(v=>{
     const pri=PMAP[v.priority||'medium'];
     html+=`<div class="vehicle-card-grid">
-      ${v.photos?.[0]?`<div class="vcg-img"><img src="${photoUrl(v.photos[0])}" loading="lazy" style="width:100%;height:100%;object-fit:cover"></div>`:`<div class="vcg-img" style="display:flex;align-items:center;justify-content:center;color:#7a8499;font-size:12px">No photo</div>`}
+      ${carPic(v)?`<div class="vcg-img"><img src="${carPic(v)}" loading="lazy" style="width:100%;height:100%;object-fit:cover"></div>`:`<div class="vcg-img" style="display:flex;align-items:center;justify-content:center;color:#7a8499;font-size:12px">No photo</div>`}
       <div class="vcg-body">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
           <div style="font-size:14px;font-weight:600;color:#fff">${v.year||''} ${v.make||''} ${v.model||''}</div>
@@ -7049,7 +7094,7 @@ function renderSalesPipeline(c){
     sold.forEach(v=>{
       const recon=(v.repairs||[]).reduce((a,r)=>a+Number(r.cost||0),0);
       html+=`<div class="v-row" data-vid="${v.id}">
-        ${v.photos?.[0]?`<div class="v-row-photo"><img src="${photoUrl(v.photos[0])}" loading="lazy"></div>`:`<div class="v-row-photo-empty"><svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M2 10L4 5h8l2 5H2z" stroke="#374151" stroke-width="1.2" fill="none"/></svg></div>`}
+        ${carPic(v)?`<div class="v-row-photo"><img src="${carPic(v)}" loading="lazy"></div>`:`<div class="v-row-photo-empty"><svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M2 10L4 5h8l2 5H2z" stroke="#374151" stroke-width="1.2" fill="none"/></svg></div>`}
         <div style="min-width:0"><div class="v-name">${v.year||''} ${v.make||''} ${v.model||''}</div>
         <div class="v-meta">#${v.stockNumber||'—'} · ...${(v.vin||'------').slice(-6)}</div>
         <div class="v-tags"><span class="v-tag" style="background:#10b98122;color:#10b981;border-color:#10b98133">💰 Sold</span>
@@ -7285,7 +7330,7 @@ function renderSalesFind(c){
     html+=`<div style="font-size:11px;color:#9aa3b8;margin-bottom:8px">${matches.length} match${matches.length!==1?'es':''}</div><div class="v-list">`;
     matches.forEach(v=>{
       const sts=(v.statuses||[]).map(id=>SMAP[id]).filter(Boolean);
-      const photo=photoUrl(v.photos&&v.photos[0]);
+      const photo=carPic(v);
       const visitCount=(v.visits||[]).length;
       html+=`<div class="v-row" data-sfvid="${v.id}" style="cursor:pointer">
         ${photo?`<div class="v-row-photo"><img src="${photo}" loading="lazy"></div>`:`<div class="v-row-photo-empty"><svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M2 10L4 5h8l2 5H2z" stroke="#374151" stroke-width="1.2" fill="none"/></svg></div>`}
@@ -7320,7 +7365,7 @@ function openSalesVehicleInfoModal(vehicleId){
   const v=ST.vehicles.find(x=>x.id===vehicleId);
   if(!v) return;
   const sts=(v.statuses||[]).map(id=>SMAP[id]).filter(Boolean);
-  const photo=photoUrl(v.photos&&v.photos[0]);
+  const photo=carPic(v);
   const visits=v.visits||[];
   const lastIn=visits.length?fmtD(visits[visits.length-1].dateIn):(v.createdAt?fmtD(v.createdAt):'—');
   const overlay=document.createElement('div');
@@ -7493,7 +7538,7 @@ function openSalesAddVehicleModal(){
 function salePendingCardHTML(v, isSales){
   const concerns=v.concerns||[];
   const pendingC=concerns.filter(c=>c.status==='pending');
-  const photo=photoUrl(v.photos?.[0]);
+  const photo=carPic(v);
 
   return `<div class="sp-card" data-vid="${v.id}" style="background:#111318;border:2px solid #f59e0b55;border-radius:12px;margin-bottom:12px;overflow:hidden;cursor:pointer">
     <div style="background:#1a1200;padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #f59e0b22">
