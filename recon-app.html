@@ -721,6 +721,10 @@ html[data-theme=light] .web-link{color:#1257b0;background:#e3eefc;border-color:#
 html[data-theme=light] .wm-plain{fill:#23272e;stroke:#23272e}html[data-theme=light] .wm-edge{stroke:#3a3f47}
 .tb-app{letter-spacing:0;line-height:1}.tb-names #topbar-title{margin-top:5px}
 @media(max-width:700px){.tb-names #topbar-title{margin:0}}
+
+/* menu and main screen: one even thin divider all the way down (scroll bars hidden; wheel, touch and keys still scroll) */
+.sb-nav,#content{scrollbar-width:none}
+.sb-nav::-webkit-scrollbar,#content::-webkit-scrollbar{width:0;height:0}
 </style>
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
